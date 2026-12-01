@@ -48,6 +48,18 @@ const upload = multer({
   },
 });
 
+const uploadVideo = multer({
+  storage,
+  limits: { fileSize: 50 * 1024 * 1024 }, // 50 MB max per video
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype && file.mimetype.startsWith('video/')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only video files (.mp4, .webm, .mov) are allowed.'));
+    }
+  },
+});
+
 /**
  * POST /api/uploads/image?folder=rooms|offers|facilities|gallery
  * Uploads a single image file and returns its publicly accessible URL.
@@ -84,6 +96,48 @@ router.post(
       success: true,
       message: 'Image uploaded successfully.',
       imageUrl,
+      filename: req.file.filename,
+      folder,
+    });
+  }
+);
+
+/**
+ * POST /api/uploads/video?folder=rooms|offers|facilities|gallery
+ * Uploads a single video file and returns its publicly accessible URL.
+ */
+router.post(
+  '/video',
+  authMiddleware,
+  authorizeRoles('ADMIN', 'SUPER_ADMIN'),
+  (req, res, next) => {
+    uploadVideo.single('video')(req, res, (err) => {
+      if (err) {
+        const message =
+          err.code === 'LIMIT_FILE_SIZE'
+            ? 'Video file exceeds the 50MB maximum limit.'
+            : err.message || 'Video upload failed.';
+        return res.status(400).json({ success: false, message });
+      }
+      return next();
+    });
+  },
+  (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please choose a video file to upload.',
+      });
+    }
+
+    const folder = req._uploadFolder || 'general';
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const videoUrl = `${baseUrl}/uploads/${folder}/${req.file.filename}`;
+
+    return res.status(201).json({
+      success: true,
+      message: 'Video uploaded successfully.',
+      videoUrl,
       filename: req.file.filename,
       folder,
     });

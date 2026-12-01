@@ -514,6 +514,10 @@ exports.getAllBookings = async (req, res) => {
           b.status,
           b.payment_method,
           b.special_requests,
+          b.residency,
+          b.guest_id_number,
+          b.promo_code,
+          b.discount_amount,
           b.admin_note,
           b.created_at
        FROM bookings b
@@ -725,6 +729,13 @@ exports.updateBooking = async (req, res) => {
       guest_email,
       guestPhone,
       guest_phone,
+      residency,
+      guestIdNumber,
+      guest_id_number,
+      childAges,
+      child_ages,
+      childSupplement,
+      child_supplement,
       adminNote,
       admin_note,
     } = req.body;
@@ -732,19 +743,52 @@ exports.updateBooking = async (req, res) => {
     const finalRoomId = Number(roomId || room_id);
     const finalCheckIn = normalizeDate(checkIn || check_in);
     const finalCheckOut = normalizeDate(checkOut || check_out);
-    const finalAdults = Number(adults ?? 1);
-    const finalChildren = Number(children ?? 0);
-    const finalGuests = Number(guests ?? (finalAdults + finalChildren));
-    const finalRoomsCount = Number(roomsCount ?? rooms_count ?? 1);
-    const finalPrice = totalPrice || total_price;
-    const finalStatus = status || 'PENDING';
-    const finalPayment = paymentMethod || payment_method || 'PAY_AT_HOTEL';
-    const finalRequests = specialRequests || special_requests || null;
-    const finalFirstName = guestFirstName || guest_first_name || null;
-    const finalLastName = guestLastName || guest_last_name || null;
-    const finalEmail = guestEmail || guest_email || null;
-    const finalPhone = guestPhone || guest_phone || null;
-    const finalNote = adminNote || admin_note || null;
+    const finalAdults = adults !== undefined && adults !== null ? Number(adults) : null;
+    const finalChildren = children !== undefined && children !== null ? Number(children) : null;
+    const finalGuests =
+      guests !== undefined && guests !== null
+        ? Number(guests)
+        : finalAdults !== null || finalChildren !== null
+        ? (finalAdults ?? 1) + (finalChildren ?? 0)
+        : null;
+    const finalRoomsCount =
+      roomsCount !== undefined && roomsCount !== null
+        ? Number(roomsCount)
+        : rooms_count !== undefined && rooms_count !== null
+        ? Number(rooms_count)
+        : null;
+    const finalPrice =
+      totalPrice !== undefined && totalPrice !== null
+        ? totalPrice
+        : total_price !== undefined && total_price !== null
+        ? total_price
+        : null;
+    const finalStatus = status || null;
+    const finalPayment = paymentMethod || payment_method || null;
+    const finalRequests = specialRequests ?? special_requests ?? null;
+    const finalFirstName = guestFirstName ?? guest_first_name ?? null;
+    const finalLastName = guestLastName ?? guest_last_name ?? null;
+    const finalEmail = guestEmail ?? guest_email ?? null;
+    const finalPhone = guestPhone ?? guest_phone ?? null;
+    const finalResidency =
+      residency === 'Resident' || residency === 'Non-Resident' ? residency : null;
+    const finalGuestIdNumber = (guestIdNumber ?? guest_id_number ?? '').trim() || null;
+    const rawChildAges = childAges ?? child_ages;
+    const normalizedAges =
+      rawChildAges !== undefined ? normalizeChildAges(rawChildAges) : null;
+    const finalChildAgesJson =
+      normalizedAges !== null
+        ? normalizedAges.length > 0
+          ? JSON.stringify(normalizedAges)
+          : null
+        : undefined;
+    const finalChildSupplement =
+      childSupplement !== undefined && childSupplement !== null
+        ? Number(childSupplement)
+        : child_supplement !== undefined && child_supplement !== null
+        ? Number(child_supplement)
+        : null;
+    const finalNote = adminNote ?? admin_note ?? null;
 
     const [result] = await pool.execute(
       `UPDATE bookings
@@ -754,6 +798,8 @@ exports.updateBooking = async (req, res) => {
            guests = COALESCE(?, guests),
            adults = COALESCE(?, adults),
            children = COALESCE(?, children),
+           child_ages = ${finalChildAgesJson !== undefined ? '?' : 'child_ages'},
+           child_supplement = COALESCE(?, child_supplement),
            rooms_count = COALESCE(?, rooms_count),
            total_price = COALESCE(?, total_price),
            status = COALESCE(?, status),
@@ -763,24 +809,30 @@ exports.updateBooking = async (req, res) => {
            guest_last_name = COALESCE(?, guest_last_name),
            guest_email = COALESCE(?, guest_email),
            guest_phone = COALESCE(?, guest_phone),
+           residency = COALESCE(?, residency),
+           guest_id_number = ?,
            admin_note = ?
        WHERE id = ?`,
       [
-        finalRoomId || null,
+        Number.isInteger(finalRoomId) && finalRoomId > 0 ? finalRoomId : null,
         finalCheckIn || null,
         finalCheckOut || null,
-        finalGuests || null,
-        finalAdults || null,
-        finalChildren || null,
-        finalRoomsCount || null,
-        finalPrice || null,
-        finalStatus || null,
-        finalPayment || null,
+        finalGuests,
+        finalAdults,
+        finalChildren,
+        ...(finalChildAgesJson !== undefined ? [finalChildAgesJson] : []),
+        finalChildSupplement,
+        finalRoomsCount,
+        finalPrice,
+        finalStatus,
+        finalPayment,
         finalRequests,
         finalFirstName,
         finalLastName,
         finalEmail,
         finalPhone,
+        finalResidency,
+        finalGuestIdNumber,
         finalNote,
         bookingId,
       ]
